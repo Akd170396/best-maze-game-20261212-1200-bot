@@ -22,6 +22,25 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Lantern Deep handoff guard, written for this maze entry: check the playable page and the
+// screenshot set are actually beside this file before copying anything, so a broken checkout
+// fails here with a plain reason instead of handing the judge an empty shell.
+function requireMazeHandoff(root: string): { screenshots: number } {
+  const indexPage = join(root, 'game', 'index.html');
+  if (!existsSync(indexPage)) {
+    throw new Error(`maze entry is missing its playable page: ${indexPage}`);
+  }
+  const shotsDir = join(root, 'screenshots');
+  const shots = existsSync(shotsDir)
+    ? readdirSync(shotsDir).filter((name) => !name.startsWith('.') && /\.(png|jpe?g)$/i.test(name)).sort()
+    : [];
+  if (shots.length < 1 || shots.length > 4) {
+    throw new Error(`maze entry needs 1-4 screenshots beside main.ts, found ${shots.length}`);
+  }
+  return { screenshots: shots.length };
+}
+const handoff = requireMazeHandoff(here);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
@@ -43,6 +62,7 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  console.log(`maze handoff ready: game/index.html present, ${handoff.screenshots} screenshot(s), dossier at ${join(out, 'dossier.json')}`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
